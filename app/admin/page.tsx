@@ -7,6 +7,7 @@ import { logout } from "@/app/login/actions";
 import Bar from "@/components/Bar";
 import Trend from "@/components/Trend";
 import type { Attempt } from "@/lib/types";
+import { tests } from "@/data/tests";
 
 export const instant = false;
 
@@ -29,9 +30,23 @@ export default async function AdminPage({
   const secs = sectionStats(rows);
   const trend = [...rows].reverse().map(percent);
 
+  const byTest = tests
+    .map((t) => {
+      const r = rows.filter((a) => a.testId === t.id);
+      const ps = r.map(percent);
+      return {
+        t,
+        n: r.length,
+        avg: r.length ? Math.round(ps.reduce((s, x) => s + x, 0) / r.length) : 0,
+        best: r.length ? Math.max(...ps) : 0,
+        low: r.length ? Math.min(...ps) : 0,
+        time: r.length ? Math.round(r.reduce((s, a) => s + a.durationSec, 0) / r.length) : 0,
+      };
+    })
+    .filter((x) => x.n > 0);
+
   const chip = (active: boolean) =>
-    `rounded-full border px-3 py-1 text-sm ${
-      active ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white"
+    `rounded-full border px-3 py-1 text-sm ${active ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white"
     }`;
 
   return (
@@ -132,6 +147,46 @@ export default async function AdminPage({
       )}
 
       <section className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+        <h2 className="p-4 font-semibold">Results by test</h2>
+        <table className="w-full text-left text-sm">
+          <thead className="bg-slate-50 text-slate-500">
+            <tr>
+              <th className="p-3">Test</th>
+              <th className="p-3">Attempts</th>
+              <th className="p-3">Average</th>
+              <th className="p-3">Best</th>
+              <th className="p-3">Lowest</th>
+              <th className="p-3">Avg time</th>
+              <th className="p-3"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {byTest.map((x) => (
+              <tr key={x.t.id} className="border-t border-slate-100">
+                <td className="p-3">{x.t.title}</td>
+                <td className="p-3">{x.n}</td>
+                <td className="p-3">{x.avg}%</td>
+                <td className="p-3">{x.best}%</td>
+                <td className="p-3">{x.low}%</td>
+                <td className="p-3">{fmtDur(x.time)}</td>
+                <td className="p-3">
+                  <Link
+                    href={`/admin/tests/${x.t.id}${user ? `?user=${user}` : ""}`}
+                    className="text-indigo-600"
+                  >
+                    Analyse
+                  </Link>
+                </td>
+              </tr>
+            ))}
+            {byTest.length === 0 && (
+              <tr><td className="p-4 text-slate-400" colSpan={7}>No attempts yet.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <h2 className="p-4 font-semibold">Attempts</h2>
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-500">
@@ -142,6 +197,8 @@ export default async function AdminPage({
               <th className="p-3">Time</th>
               <th className="p-3">Date</th>
               <th className="p-3">Grade</th>
+              <th className="p-3">Wrong</th>
+              <th className="p-3">Skipped</th>
               <th className="p-3"></th>
             </tr>
           </thead>
@@ -153,6 +210,15 @@ export default async function AdminPage({
                 <td className="p-3">{a.score}/{a.total} ({percent(a)}%)</td>
                 <td className="p-3">{fmtDur(a.durationSec)}</td>
                 <td className="p-3">{fmtDate(a.submittedAt)}</td>
+                {(() => {
+                  const att = a.sections.reduce((s, x) => s + x.attempted, 0);
+                  return (
+                    <>
+                      <td className="p-3 text-rose-600">{att - a.score}</td>
+                      <td className="p-3 text-slate-500">{a.total - att}</td>
+                    </>
+                  );
+                })()}
                 <td className="p-3">{a.grade || "-"}</td>
                 <td className="p-3">
                   <Link href={`/admin/attempts/${a.id}`} className="text-indigo-600">Review</Link>
